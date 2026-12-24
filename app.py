@@ -85,26 +85,33 @@ if "messages" not in st.session_state:
 if "previous_id" not in st.session_state:
     st.session_state.previous_id = None
 if "chunks" not in st.session_state:
-    st.session_state.chunks = []
+    st.session_state.chunks = []  # Stores dicts: {"text", "source", "page"}
 if "chunk_vectors" not in st.session_state:
     st.session_state.chunk_vectors = []
 
-# 3. RAG Helper Functions
+# 3. RAG Helper Functions (Tracking File Name & Page Number)
 def extract_and_chunk(uploaded_files, chunk_size=800, overlap=150):
-    full_text = ""
+    chunk_records = []
     for file in uploaded_files:
         reader = PdfReader(file)
-        for page_num, page in enumerate(reader.pages):
+        for page_num, page in enumerate(reader.pages, start=1):
             text = page.extract_text()
-            if text:
-                full_text += f"\n[{file.name} - Page {page_num + 1}]\n" + text
+            if not text or not text.strip():
+                continue
 
-    chunks = []
-    start = 0
-    while start < len(full_text):
-        chunks.append(full_text[start : start + chunk_size])
-        start += chunk_size - overlap
-    return chunks
+            start = 0
+            while start < len(text):
+                chunk_text = text[start : start + chunk_size].strip()
+                if chunk_text:
+                    chunk_records.append(
+                        {
+                            "text": chunk_text,
+                            "source": file.name,
+                            "page": page_num,
+                        }
+                    )
+                start += chunk_size - overlap
+    return chunk_records
 
 def get_embedding(text):
     res = client.models.embed_content(
@@ -115,16 +122,36 @@ def get_embedding(text):
 
 def retrieve_context(query, top_k=3):
     if not st.session_state.chunk_vectors:
-        return ""
+        return "", []
+
     q_vec = get_embedding(query)
     scores = [
         np.dot(q_vec, c_vec) / (np.linalg.norm(q_vec) * np.linalg.norm(c_vec))
         for c_vec in st.session_state.chunk_vectors
     ]
     top_indices = np.argsort(scores)[::-1][:top_k]
-    return "\n\n---\n\n".join(st.session_state.chunks[i] for i in top_indices)
 
-# 4. Sidebar: Upload & Index College PDFs
+    context_blocks = []
+    citations = []
+
+    for i in top_indices:
+        item = st.session_state.chunks[i]
+        score = round(float(scores[i]), 3)
+        context_blocks.append(
+            f"[Source: {item['source']} — Page {item['page']}]\n{item['text']}"
+        )
+        citations.append(
+            {
+                "source": item["source"],
+                "page": item["page"],
+                "score": score,
+                "snippet": item["text"][:200] + "...",
+            }
+        )
+
+    return "\n\n---\n\n".join(context_blocks), citations
+
+# 4. Sidebar: Upload PDFs + Clear Chat / Reset Button
 with st.sidebar:
     st.header("📄 College Knowledge Base")
     uploaded_files = st.file_uploader(
@@ -135,29 +162,42 @@ with st.sidebar:
 
     if uploaded_files and st.button("Process & Index PDFs", type="primary"):
         with st.spinner("Reading & embedding PDFs..."):
-            chunks = extract_and_chunk(uploaded_files)
-            vectors = [get_embedding(c) for c in chunks]
-            st.session_state.chunks = chunks
+            records = extract_and_chunk(uploaded_files)
+            vectors = [get_embedding(r["text"]) for r in records]
+            st.session_state.chunks = records
             st.session_state.chunk_vectors = vectors
-            # Reset conversation memory so answers use the new documents cleanly
             st.session_state.previous_id = None
-        st.success(f"Indexed {len(chunks)} chunks from {len(uploaded_files)} PDF(s)!")
+        st.success(f"Indexed {len(records)} chunks from {len(uploaded_files)} PDF(s)!")
 
     if st.session_state.chunks:
         st.info(f"Active Knowledge Base: {len(st.session_state.chunks)} chunks loaded.")
 
-# 5. Render previous chat messages
+    st.divider()
+
+    # Clear Chat / Reset Button
+    if st.button("🗑️ Clear Chat History"):
+        st.session_state.messages = []
+        st.session_state.previous_id = None
+        st.rerun()
+
+# 5. Render previous chat messages & citations
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
+        if msg.get("citations"):
+            with st.expander("📚 Verified Sources & Page Citations"):
+                for c in msg["citations"]:
+                    st.markdown(
+                        f"- **{c['source']}** — Page **{c['page']}** (Similarity: `{c['score']}`)\n"
+                        f"  > *{c['snippet']}*"
+                    )
 
 # 6. Stream helper with RAG Context Augmentation
-def stream_response(user_text):
-    context = retrieve_context(user_text, top_k=3)
-
+def stream_response(user_text, context):
     if context:
         final_prompt = (
             "Answer the student's question using ONLY the college document context below. "
+            "Cite the source filename and page number inline (e.g., [college_doc.pdf — Page 1]). "
             "If the answer is not in the context, clearly say you couldn't find it in the uploaded PDFs.\n\n"
             f"### College Document Context:\n{context}\n\n"
             f"### Student Question:\n{user_text}"
@@ -194,8 +234,16 @@ if user_input := st.chat_input("Ask about NSUT NPTEL rules, courses, or placemen
 
     with st.chat_message("assistant"):
         try:
-            full_reply = st.write_stream(stream_response(user_input))
-            st.session_state.messages.append({"role": "assistant", "content": full_reply})
+            context, citations = retrieve_context(user_input, top_k=3)
+            full_reply = st.write_stream(stream_response(user_input, context))
+
+            if citations:
+                with st.expander("📚 Verified Sources & Page Citations"):
+                    for c in citations:
+                        st.markdown(
+                            f"- **{c['source']}** — Page **{c['page']}** (Similarity: `{c['score']}`)\n"
+                            f"  > *{c['snippet']}*"
+                        )
 
             usage = st.session_state.get("last_usage")
             if usage:
@@ -204,5 +252,13 @@ if user_input := st.chat_input("Ask about NSUT NPTEL rules, courses, or placemen
                     f"Output: {getattr(usage, 'total_output_tokens', 'N/A')} | "
                     f"Total: {getattr(usage, 'total_tokens', 'N/A')}"
                 )
+
+            st.session_state.messages.append(
+                {
+                    "role": "assistant",
+                    "content": full_reply,
+                    "citations": citations,
+                }
+            )
         except Exception as e:
             st.error(f"Error: {e}")
