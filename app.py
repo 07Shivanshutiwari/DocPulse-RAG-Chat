@@ -65,6 +65,7 @@
 #                 )
 #         except Exception as e:
 #             st.error(f"Error: {e}")
+
 import os
 import hashlib
 import chromadb
@@ -75,8 +76,9 @@ from google import genai
 
 # 1. Load API key & setup page
 load_dotenv()
-st.set_page_config(page_title="NSUT RAG Assistant", page_icon="🎓", layout="wide")
-st.title("🎓 NSUT Academic & Placement RAG Assistant")
+st.set_page_config(page_title="DocPulse RAG", page_icon="⚡", layout="wide")
+st.title("⚡ DocPulse RAG — Grounded Document Intelligence")
+st.caption("Ask questions across your PDFs with persistent vector indexing, category filtering, and page-level citations.")
 
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
@@ -85,8 +87,8 @@ client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 def get_chroma_collection():
     chroma_client = chromadb.PersistentClient(path="./chroma_db")
     return chroma_client.get_or_create_collection(
-        name="nsut_knowledge_base",
-        metadata={"hnsw:space": "cosine"},  # Use Cosine distance
+        name="docpulse_knowledge_base",
+        metadata={"hnsw:space": "cosine"},
     )
 
 collection = get_chroma_collection()
@@ -125,7 +127,6 @@ def index_pdfs(uploaded_files, category, chunk_size=800, overlap=150):
                     chunk_id = f"{file_hash}_p{page_num}_c{chunk_idx}"
                     embedding = get_embedding(chunk_text)
 
-                    # Upsert into ChromaDB with rich metadata
                     collection.upsert(
                         ids=[chunk_id],
                         embeddings=[embedding],
@@ -149,8 +150,6 @@ def retrieve_context(query, category_filter="All", top_k=3, min_similarity=0.45)
         return "", []
 
     q_vec = get_embedding(query)
-
-    # Apply metadata filter if a specific category is chosen
     where_clause = None if category_filter == "All" else {"category": category_filter}
 
     results = collection.query(
@@ -169,7 +168,6 @@ def retrieve_context(query, category_filter="All", top_k=3, min_similarity=0.45)
     for doc, meta, dist in zip(
         results["documents"][0], results["metadatas"][0], results["distances"][0]
     ):
-        # Chroma cosine distance = 1 - cosine_similarity
         similarity = 1 - dist
         if similarity >= min_similarity:
             valid_chunks.append(
@@ -188,17 +186,16 @@ def retrieve_context(query, category_filter="All", top_k=3, min_similarity=0.45)
     return "\n\n---\n\n".join(valid_chunks), citations
 
 # 5. Sidebar: Document Ingestion, Metadata Tagging & Search Filters
-with st.sidebar:
-    st.header("📂 Knowledge Base Manager")
-    st.metric("Total Indexed Chunks (Persistent)", collection.count())
+CATEGORIES = ["Technical Docs", "Policies & Circulars", "Academic & Research", "General"]
 
-    upload_category = st.selectbox(
-        "Tag Uploaded PDFs as Category:",
-        ["Placements", "Academics", "Notices & Circulars", "General"],
-    )
+with st.sidebar:
+    st.header("📂 Knowledge Base")
+    st.metric("Indexed Chunks (Persistent)", collection.count())
+
+    upload_category = st.selectbox("Tag Uploaded PDFs as:", CATEGORIES)
 
     uploaded_files = st.file_uploader(
-        "Upload College PDFs",
+        "Upload PDF Documents",
         type=["pdf"],
         accept_multiple_files=True,
     )
@@ -211,11 +208,8 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
-    st.header("🔍 Search & Filter Settings")
-    search_category = st.selectbox(
-        "Filter Answers by Category:",
-        ["All", "Placements", "Academics", "Notices & Circulars", "General"],
-    )
+    st.header("🔍 Retrieval Settings")
+    search_category = st.selectbox("Filter Search by Category:", ["All"] + CATEGORIES)
     min_score = st.slider(
         "Minimum Similarity Threshold",
         min_value=0.0,
@@ -247,19 +241,19 @@ for msg in st.session_state.messages:
 def stream_response(user_text, context):
     if context:
         final_prompt = (
-            "You are an accurate NSUT Academic & Placement Assistant. "
-            "Answer the student's question using ONLY the verified document excerpts below. "
-            "Cite the document name and page number inline (e.g., [Notice.pdf, Page 2]). "
+            "You are DocPulse RAG, a precise document intelligence assistant. "
+            "Answer the user's question using ONLY the verified document excerpts below. "
+            "Cite the document name and page number inline (e.g., [Document.pdf, Page 2]). "
             "If the excerpts do not contain the answer, clearly state that the uploaded documents do not cover this.\n\n"
             f"### Verified Context:\n{context}\n\n"
-            f"### Student Question:\n{user_text}"
+            f"### User Question:\n{user_text}"
         )
     else:
         final_prompt = (
             "No matching documents passed the similarity threshold in the knowledge base for this query. "
-            "Politely inform the student that you couldn't find verified information in the uploaded PDFs "
-            f"under category '{search_category}', and suggest uploading the relevant PDF or lowering the threshold.\n\n"
-            f"Student Question: {user_text}"
+            "Politely inform the user that no verified information was found in the uploaded PDFs "
+            f"under category '{search_category}', and suggest uploading the relevant PDF or lowering the similarity threshold.\n\n"
+            f"User Question: {user_text}"
         )
 
     stream = client.interactions.create(
@@ -267,7 +261,7 @@ def stream_response(user_text, context):
         input=final_prompt,
         previous_interaction_id=st.session_state.previous_id,
         generation_config={
-            "temperature": 0.2,  # Low temperature for strict factual grounding
+            "temperature": 0.2,
             "max_output_tokens": 900,
         },
         stream=True,
@@ -280,7 +274,7 @@ def stream_response(user_text, context):
             st.session_state.last_usage = getattr(event.interaction, "usage", None)
 
 # 8. Handle New User Input
-if user_input := st.chat_input("Ask a question grounded in your indexed PDFs..."):
+if user_input := st.chat_input("Ask any question grounded in your indexed documents..."):
     st.session_state.messages.append({"role": "user", "content": user_input})
     with st.chat_message("user"):
         st.markdown(user_input)
@@ -320,3 +314,4 @@ if user_input := st.chat_input("Ask a question grounded in your indexed PDFs..."
             )
         except Exception as e:
             st.error(f"Error: {e}")
+
