@@ -1,17 +1,17 @@
-⚡ DocPulse-RAG — Grounded Document Intelligence
+# ⚡ DocPulse-RAG — Grounded Document Intelligence
 
 DocPulse-RAG is a full-stack Retrieval-Augmented Generation (RAG) web application built with Python, Streamlit, Google Gemini (google-genai), and ChromaDB. It transforms static PDF collections into a persistent, searchable knowledge base that delivers grounded answers with verifiable page-level citations.
 
-✨ Key Features
+## ✨ Key Features
 
-• Persistent Vector Storage (ChromaDB): Indexes document embeddings locally in ./chroma_db using HNSW cosine search so your knowledge base persists across sessions without re-embedding overhead.
-• Smart Deduplication: Generates deterministic chunk IDs via MD5 file hashing (<file_hash>_p<page>_c<chunk>) with upsert() to prevent duplicate entries when re-indexing files.
-• Metadata Category Filtering: Tag and scope retrieval across custom domains (Technical Docs, Policies & Circulars, Academic & Research, General) using ChromaDB where filters.
-• Hallucination Guardrails: Enforces a configurable Cosine Similarity threshold (default >= 0.45) and low-temperature generation (0.2) to block unsupported answers when relevant context is missing.
-• Verifiable Page Citations: Extracts exact source filenames and page numbers during ingestion, rendering inline citations alongside expandable source cards with similarity scores and text snippets.
-• Real-Time Streaming & Multi-Turn Memory: Uses the Google Gemini Interactions API (gemini-3.5-flash-lite + gemini-embedding-001) with previous_interaction_id state tracking and live token usage metrics.
+**• Persistent Vector Storage (ChromaDB):** Indexes document embeddings locally in ./chroma_db using HNSW cosine search so your knowledge base persists across sessions without re-embedding overhead.
+**• Smart Deduplication:** Generates deterministic chunk IDs via MD5 file hashing (<file_hash>_p<page>_c<chunk>) with upsert() to prevent duplicate entries when re-indexing files.
+**• Metadata Category Filtering:** Tag and scope retrieval across custom domains (Technical Docs, Policies & Circulars, Academic & Research, General) using ChromaDB where filters.
+**• Hallucination Guardrails:** Enforces a configurable Cosine Similarity threshold (default >= 0.45) and low-temperature generation (0.2) to block unsupported answers when relevant context is missing.
+**• Verifiable Page Citations:** Extracts exact source filenames and page numbers during ingestion, rendering inline citations alongside expandable source cards with similarity scores and text snippets.
+**• Real-Time Streaming & Multi-Turn Memory:** Uses the Google Gemini Interactions API (gemini-3.5-flash-lite + gemini-embedding-001) with previous_interaction_id state tracking and live token usage metrics.
 
-🛠️ Tech Stack
+## 🛠️ Tech Stack
 
 • Frontend / UI: Streamlit
 • LLM & Embeddings: Google GenAI SDK (google-genai — gemini-3.5-flash-lite, gemini-embedding-001)
@@ -24,7 +24,7 @@ DocPulse-RAG is a full-stack Retrieval-Augmented Generation (RAG) web applicatio
 Show Code
 Download diagram SVG
 
-🚀 Run Locally
+## 🚀 Run Locally
 
 1. Clone the repository:bash
 git clone https://github.com/07Shivanshutiwari/DocPulse-RAG.git
