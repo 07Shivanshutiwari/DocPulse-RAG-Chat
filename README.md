@@ -1,100 +1,91 @@
-DocPulse-RAG
+# ⚡ DocPulse RAG: Grounded Document Intelligence
 
-Intelligent Document Processing & Retrieval-Augmented Generation (RAG) Engine
-Transform static documents into an interactive, context-aware knowledge base with high-precision semantic search and grounded LLM responses.
+DocPulse is a Retrieval-Augmented Generation (RAG) web app that answers questions from your PDFs and shows the source file and page. Built with Python, Streamlit, Google Gemini and ChromaDB.
 
-📖 Overview
+## ✨ Key Features
 
-DocPulse-RAG is a modular Retrieval-Augmented Generation pipeline built to ingest, chunk, embed, and query complex document repositories. By combining dense vector retrieval with context-aware prompt engineering, DocPulse-RAG minimizes hallucinations and provides verifiable, source-cited answers.
+- **Persistent vector storage:** Embeddings are stored locally in ChromaDB (`./chroma_db`), so indexed documents remain available after a restart.
+- **Deduplication:** Chunk IDs are built from an MD5 file hash, page and chunk number, so re-indexing the same file does not create duplicate entries.
+- **Category filtering:** Tag uploads as Technical Docs, Policies & Circulars, Academic & Research or General, and search within one category.
+- **Grounding guardrail:** Chunks below an adjustable cosine similarity threshold (default 0.45) are discarded, and the model is told to report when nothing relevant is found. This reduces hallucinations but does not eliminate them.
+- **Page citations:** Answers come with source cards showing file name, page, similarity score and a text snippet.
+- **Streaming and multi-turn chat:** Uses the Gemini Interactions API, with token usage shown for each reply.
 
-✨ Key Features
+## 🛠️ Tech Stack
 
-• Multi-Format Ingestion: Seamlessly parse .pdf, .docx, .txt, and .md files.
-• Intelligent Chunking: Configurable recursive character and semantic text splitting with overlap preservation.
-• Vector Store Integration: Fast similarity search powered by pluggable vector databases (e.g., FAISS, ChromaDB, Qdrant).
-• Grounded Generation: Strict context-adherence prompting with inline source citations and page references.
-• Modular Architecture: Easily swap embedding models, vector stores, and LLM providers.
+| Layer | Tool |
+|---|---|
+| UI | Streamlit |
+| LLM | `gemini-3.5-flash-lite` |
+| Embeddings | `gemini-embedding-001` |
+| SDK | `google-genai` |
+| Vector database | ChromaDB (cosine distance) |
+| PDF parsing | pypdf |
+| Configuration | python-dotenv |
 
-🏗️ System Architecture
+## 🔍 How It Works
 
-Show Code
-Download diagram SVG
+```mermaid
+flowchart LR
+    A[PDF upload] --> B[Chunk by page] --> C[Embed] --> D[(ChromaDB)]
+    E[Question] --> F[Embed] --> D
+    D --> G[Top 3 chunks above threshold] --> H[Gemini] --> I[Answer with sources]
+```
 
-📁 Project Structure
+1. **Ingestion:** Each page is split into 800-character chunks with a 150-character overlap, tagged with source, page and category.
+2. **Indexing:** Each chunk is embedded and upserted into ChromaDB.
+3. **Retrieval:** The question is embedded and matched against the selected category.
+4. **Generation:** Matching chunks are added to a grounding prompt and the answer is streamed back.
 
-Show Code
-Download diagram SVG
+## 📂 Project Structure
 
-🚀 Getting Started
+```text
+├── app.py             # Application code
+├── requirements.txt   # Dependencies
+└── README.md
+```
 
+## 🚀 Run Locally
 
-1. Prerequisites
+1. Clone the repository:
 
-• Python 3.10+
-• API Key for your chosen LLM/Embedding provider (e.g., OpenAI, HuggingFace, Gemini)
+   ```bash
+   git clone https://github.com/07Shivanshutiwari/DocPulse-RAG.git
+   cd DocPulse-RAG
+   ```
 
-2. Installation
+2. Create and activate a virtual environment:
 
-Clone the repository and install the required dependencies:
-bash
-git clone https://github.com/your-username/DocPulse-RAG.git
-cd DocPulse-RAG
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-Use code with caution.
+   ```bash
+   python -m venv .venv
+   # Windows
+   .venv\Scripts\activate
+   # macOS / Linux
+   source .venv/bin/activate
+   ```
 
-3. Configuration
+3. Install dependencies:
 
-Copy the example environment file and add your credentials:
-bash
-cp .env.example .env
-Use code with caution.
-Update .env with your keys:
-env
-LLM_API_KEY=your_api_key_here
-EMBEDDING_MODEL=text-embedding-3-small
-VECTOR_DB_PATH=./vector_store
-CHUNK_SIZE=1000
-CHUNK_OVERLAP=200
-Use code with caution.
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-💻 Usage
+4. Create a `.env` file in the project root:
 
+   ```env
+   GEMINI_API_KEY=your_api_key_here
+   ```
 
-Ingest Documents
+5. Start the app:
 
-Place your target documents inside the data/ directory and run the ingestion pipeline:
-bash
-python src/ingestion/ingest.py --source ./data
-Use code with caution.
+   ```bash
+   streamlit run app.py
+   ```
 
-Query the Knowledge Base
-
-Run the interactive CLI or start the API server to begin asking questions:
-bash
-python src/app.py --query "Summarize the key compliance requirements in Q3."
-Use code with caution.
-
-🛠️ Tech Stack
-
-• Orchestration: LangChain / LlamaIndex (update as applicable)
-• Embeddings: OpenAI / HuggingFace Sentence-Transformers
-• Vector Database: FAISS / ChromaDB
-• Backend / UI: FastAPI / Streamlit
-
-🗺️ Roadmap
-
-• [x] Core document ingestion and chunking pipeline
-• [x] Vector similarity retrieval with metadata filtering
-• [ ] Hybrid search (BM25 + Dense Vector) with Cross-Encoder reranking
-• [ ] Web UI for interactive document uploads and chat history
-• [ ] Dockerized deployment setup
-
-🤝 Contributing
+## 🤝 Contributing
 
 Contributions are welcome! Please fork the repository, create a feature branch (git checkout -b feature/amazing-feature), commit your changes, and open a Pull Request.
 
-📄 License
+## 📄 License
 
 Distributed under the MIT License. See LICENSE for more information.
