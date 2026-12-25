@@ -1,5 +1,5 @@
 # ⚡ DocPulse RAG: Grounded Document Intelligence
-
+**🔗 [Live Demo](https://docpulse-app.streamlit.app/)**
 DocPulse is a Retrieval-Augmented Generation (RAG) web app that answers questions from your PDFs and shows the source file and page. Built with Python, Streamlit, Google Gemini and ChromaDB.
 
 ## ✨ Key Features
